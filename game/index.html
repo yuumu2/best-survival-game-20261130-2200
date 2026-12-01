@@ -506,7 +506,8 @@ const air={
   dusk:['#bd5942','#84445a','#30253e'],
   night:['#101e41','#192d4d','#101728'],
   dawn:['#ffe1a7','#f5bc82','#c09b72'],
-  mist:'#9ab7d5', stars:'#dceaff', halo:'#b18dd5'
+  mist:'#9ab7d5', stars:'#dceaff', halo:'#b18dd5',
+  outline:'#151b23', wraith:'#100e1b'
 };
 const endButtons=[
   {x:329,y:562,w:202,h:46,label:'↵  AGAIN'},
@@ -517,10 +518,11 @@ function renderer(canvas) {
   const g=canvas.getContext('2d'), shade=document.createElement('canvas');
   shade.width=W; shade.height=H;
   const s=shade.getContext('2d');
-  function poly(points,color) {
+  function poly(points,color,outline,width=2.5) {
     g.fillStyle=color; g.beginPath();
     points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
     g.closePath();g.fill();
+    if (outline) line([...points,points[0]],outline,width);
   }
   function line(points,color,width=1) {
     g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';g.beginPath();
@@ -584,11 +586,11 @@ function renderer(canvas) {
     for (let tier=0;tier<4;tier++) {
       const base=-20-tier*24, span=49-tier*9;
       poly([[bend,base-69],[-span*.68,base-27],[-span,base-5],[-span*.42,base-8],[-span*.34,base+2],
-        [0,base-3],[span*.45,base+7],[span*.52,base-3],[span,base+3],[span*.66,base-18]],back?C.pine:C.grassDark);
+        [0,base-3],[span*.45,base+7],[span*.52,base-3],[span,base+3],[span*.66,base-18]],back?C.pine:C.grassDark,rgba(air.outline,.72),2.1);
       poly([[bend,base-64],[-span*.64,base-25],[-span*.89,base-7],[-span*.2,base-21],[0,base-12],[bend+8,base-37]],C.pineLight);
       poly([[bend,base-69],[span*.66,base-18],[span,base+3],[span*.52,base-3],
         [span*.45,base+7],[0,base-3],[span*.16,base-31]],rgba(C.ink,.28));
-      line([[-span*.62,base-17],[-span*.3,base-23],[-span*.15,base-32]],rgba(C.paleMoss,.35),1.5);
+      line([[-span*.62,base-17],[-span*.3,base-23],[-span*.15,base-32]],rgba(C.paleMoss,.52),2);
     }
     g.restore();
   }
@@ -638,7 +640,7 @@ function renderer(canvas) {
     line([[x-11,y-9],[x+12,y+5]],C.barkLight,6);
     if (!f.fuel) return;
     const wave=Math.sin(time*11);
-    glow(x,y-12,67,C.ember,.52);
+    glow(x,y-12,48,C.ember,.36);
     poly([[x-17,y],[x-20,y-13],[x-10,y-30],[x-4,y-19],[x+wave*6,y-46],[x+12,y-25],[x+19,y-16],[x+15,y]],C.ember);
     poly([[x-10,y],[x-11,y-12],[x-4,y-20],[x+1,y-13],[x+6+wave*3,y-31],[x+12,y-11],[x+9,y]],C.amber);
     poly([[x-4,y],[x-5,y-8],[x+1,y-14],[x+6,y-7],[x+4,y]],C.gold);
@@ -648,9 +650,9 @@ function renderer(canvas) {
     oval(x,y+9,58,17,rgba(C.ink,.28));
     for (let i=0;i<9;i++) {
       const dx=x-49+i*11,dy=y+(i%2)*3;
-      poly([[dx,dy+11],[dx,dy-18],[dx+5,dy-30-i%3*3],[dx+10,dy-20],[dx+10,dy+9]],i%2?C.barkLight:C.bark);
+      poly([[dx,dy+11],[dx,dy-18],[dx+5,dy-30-i%3*3],[dx+10,dy-20],[dx+10,dy+9]],i%2?C.barkLight:C.bark,air.outline,1.7);
       line([[dx+2,dy+5],[dx+2,dy-16],[dx+5,dy-25]],C.muted,1.4);
-      line([[dx+1,dy-19],[dx+5,dy-29-i%3*3],[dx+9,dy-20]],rgba(C.gold,.67));
+      line([[dx+1,dy-19],[dx+5,dy-29-i%3*3],[dx+9,dy-20]],rgba(C.gold,.87),2);
     }
     line([[x-49,y-7],[x+49,y-7]],C.bark,4);
     if (w.hp<T.wallHp) {
@@ -665,9 +667,9 @@ function renderer(canvas) {
     oval(0,6,13,1,rgba(C.ink,.82));
     if (p.immune>0 && Math.floor(p.immune*18)%2) g.globalAlpha=.66;
     line([[-8,-4],[-10,4+walk]],C.bark,7);line([[7,-4],[8,4-walk]],C.bark,7);
-    poly([[-11,-30],[9,-31],[16,-14],[21,-4],[3,-7],[-5,-2],[-19,-8]],p.immune>0?C.red:C.berryDark);
+    poly([[-11,-30],[9,-31],[16,-14],[21,-4],[3,-7],[-5,-2],[-19,-8]],p.immune>0?C.red:C.berryDark,air.outline,3);
     poly([[-10,-26],[-14,-11],[-5,-5],[2,-20],[13,-10],[10,-30]],C.ember);
-    poly([[-15,-28],[-13,-42],[-3,-49],[9,-46],[17,-36],[13,-23],[-6,-21]],C.amber);
+    poly([[-15,-28],[-13,-42],[-3,-49],[9,-46],[17,-36],[13,-23],[-6,-21]],C.amber,air.outline,3);
     poly([[-7,-32],[-3,-41],[7,-41],[13,-34],[10,-25],[0,-24]],C.bark);
     poly([[1,-34],[10,-34],[10,-27],[5,-25],[1,-27]],C.muted);
     oval(8,-32,1.4,1.4,C.ink);
@@ -681,9 +683,9 @@ function renderer(canvas) {
       line([[-10,-15],[-29,-22]],C.berryDark,5);
       line([[-24,-11],[-31,-41]],C.bark,5);
       line([[-25,-12],[-31,-39]],C.muted,1.5);
-      glow(-31,-44,32,C.ember,.66);
-      poly([[-36,-36],[-40,-44],[-33+flicker,-58],[-26,-45],[-24,-39],[-28,-35]],C.ember);
-      poly([[-34,-36],[-35,-41],[-30+flicker*.5,-51],[-27,-42],[-28,-37]],C.gold);
+      glow(-31,-44,23,C.ember,.49);
+      poly([[-36,-36],[-42,-44],[-33+flicker,-62],[-24,-45],[-22,-39],[-28,-35]],C.ember,air.outline,2);
+      poly([[-34,-36],[-36,-41],[-30+flicker*.5,-54],[-26,-42],[-28,-37]],C.gold);
     }
     g.restore();
   }
@@ -699,12 +701,12 @@ function renderer(canvas) {
     const wave=Math.sin(time*4+(w.index||0))*5;
     oval(0,0,29,12,rgba(C.gloam,.43));
     oval(0,3,17,1,rgba(C.ink,.76));
-    glow(0,-34,61,air.halo,silhouette?.55:.34);
-    if (silhouette) g.globalAlpha=.79;
+    glow(0,-34,55,air.halo,silhouette?.42:.31);
+    if (silhouette) g.globalAlpha=.93;
     if (w.heat>0) glow(0,-26,48,C.ember,.16+w.heat*.15);
     poly([[-11,-60],[-1,-69],[13,-63],[17,-48],[29+wave,-20],[25,3],[15,-10],[6,4],
-      [-2,-8],[-15,3],[-13,-13],[-27,0],[-23,-24],[-12,-46]],w.flash?C.purple:C.gloam);
-    poly([[-9,-58],[-4,-65],[-19,-26],[-15,-15],[-10,-26],[-3,-50]],C.purple);
+      [-2,-8],[-15,3],[-13,-13],[-27,0],[-23,-24],[-12,-46]],w.flash?C.purple:air.wraith,air.outline,2.7);
+    poly([[-9,-58],[-4,-65],[-19,-26],[-15,-15],[-10,-26],[-3,-50]],rgba(C.purple,.72));
     if (w.brute) {
       line([[-8,-58],[-20,-74],[-19,-91],[-26,-95]],C.gloam,5);
       line([[9,-58],[23,-75],[22,-91],[30,-98]],C.gloam,5);
@@ -752,21 +754,21 @@ function renderer(canvas) {
     ambient.addColorStop(.53,rgba(colors[1],weight[1]));
     ambient.addColorStop(1,rgba(colors[2],weight[2]));
     s.fillStyle=ambient;s.fillRect(0,0,W,H);
-    if (phase==='night') {
-      const mist=s.createLinearGradient(0,H*.30,0,H*.82);
-      mist.addColorStop(0,rgba(air.mist,0));
-      mist.addColorStop(.42,rgba(air.mist,.10));
-      mist.addColorStop(.62,rgba(air.mist,.055));
+    if (phase==='night') for (const x of [0,W]) {
+      const y=H*.73,radius=W*.20;
+      const mist=s.createRadialGradient(x,y,1,x,y,radius);
+      mist.addColorStop(0,rgba(air.mist,.12));
+      mist.addColorStop(.48,rgba(air.mist,.055));
       mist.addColorStop(1,rgba(air.mist,0));
-      s.fillStyle=mist;s.fillRect(0,H*.30,W,H*.52);
+      s.fillStyle=mist;s.fillRect(x-radius,y-radius,radius*2,radius*2);
     }
     s.globalCompositeOperation='destination-out';
     for (const l of sources) {
       const x=l.x-cam.x,y=l.y-cam.y;
-      const radius=l.r*1.24;
+      const radius=l.r*.93;
       const light=s.createRadialGradient(x,y,1,x,y,radius);
       light.addColorStop(0,'#ffffff');
-      light.addColorStop(.40,'#ffffffd9');
+      light.addColorStop(.40,'#ffffffb9');
       light.addColorStop(.76,'#ffffff62');
       light.addColorStop(1,'#ffffff00');
       s.fillStyle=light;s.fillRect(x-radius,y-radius,radius*2,radius*2);
@@ -776,13 +778,14 @@ function renderer(canvas) {
     g.globalCompositeOperation='screen';
     for (const l of sources) {
       const x=l.x-cam.x,y=l.y-cam.y;
-      const strength=l.warmth*(.15+.63*dark);
-      const warm=g.createRadialGradient(x,y,1,x,y,l.r*1.25);
+      const strength=l.warmth*(.12+.37*dark);
+      const radius=l.r*.82;
+      const warm=g.createRadialGradient(x,y,1,x,y,radius);
       warm.addColorStop(0,rgba(C.gold,strength));
       warm.addColorStop(.32,rgba(C.amber,strength*.69));
       warm.addColorStop(.68,rgba(C.ember,strength*.30));
       warm.addColorStop(1,rgba(C.ember,0));
-      oval(x,y,l.r*1.25,l.r*1.25,warm);
+      oval(x,y,radius,radius,warm);
     }
     g.globalCompositeOperation='source-over';
   }
@@ -797,10 +800,10 @@ function renderer(canvas) {
     }
   }
   function vignette() {
-    const edge=g.createRadialGradient(W/2,H/2,H*.34,W/2,H/2,Math.hypot(W,H)/2);
+    const edge=g.createRadialGradient(W/2,H/2,H*.49,W/2,H/2,Math.hypot(W,H)/2);
     edge.addColorStop(0,rgba(C.ink,0));
-    edge.addColorStop(.62,rgba(C.ink,.08));
-    edge.addColorStop(1,rgba('#0c0d18',.39));
+    edge.addColorStop(.62,rgba(C.ink,.025));
+    edge.addColorStop(1,rgba('#0c0d18',.13));
     g.fillStyle=edge;g.fillRect(0,0,W,H);
   }
   function particles(world,p,clock,cam) {
@@ -909,13 +912,13 @@ function renderer(canvas) {
   }
   function vital(x,y,label,value,color,index,flash) {
     icon(index,x+9,y-5,.82);
-    text(label,x+28,y,11,C.muted);text(Math.max(0,Math.ceil(value)),x+188,y,13,flash?C.red:color,'right');
-    g.fillStyle=rgba(C.ink,.83);g.fillRect(x+28,y+7,160,5);
-    g.fillStyle=flash?C.red:color;g.fillRect(x+28,y+7,160*clamp(value/100,0,1),5);
+    text(label,x+28,y,18,C.cream);text(Math.max(0,Math.ceil(value)),x+205,y,25,flash?C.red:color,'right');
+    g.fillStyle=rgba(C.ink,.83);g.fillRect(x+28,y+7,177,6);
+    g.fillStyle=flash?C.red:color;g.fillRect(x+28,y+7,177*clamp(value/100,0,1),6);
   }
   function dial(clock) {
-    panel(536,18,208,77);
-    const x=574,y=56;
+    panel(506,18,268,86);
+    const x=548,y=60;
     arc(x,y,23,0,TAU,rgba(C.muted,.35),2);
     arc(x,y,23,-Math.PI/2,-Math.PI/2+TAU*clamp(clock.elapsed/phaseDuration(clock),.02,1),C.amber,3);
     if (clock.phase==='night') {oval(x,y,11,11,C.gold);oval(x+5,y-4,10,10,C.bark);}
@@ -923,8 +926,8 @@ function renderer(canvas) {
       oval(x,y,7,7,C.amber);
       for(let i=0;i<8;i++) line([[x+Math.cos(i*TAU/8)*10,y+Math.sin(i*TAU/8)*10],[x+Math.cos(i*TAU/8)*14,y+Math.sin(i*TAU/8)*14]],C.amber,1.2);
     }
-    text(`${clock.phase.toUpperCase()} ${clock.night} / ${T.nights}`,611,49,11,C.muted);
-    text(countdown(clock),611,69,15,C.cream);
+    text(`${clock.phase.toUpperCase()} ${clock.night} / ${T.nights}`,586,53,25,C.gold);
+    text(countdown(clock),586,82,24,C.cream);
   }
   function prompt(scene) {
     const {world,p}=scene;
@@ -951,44 +954,44 @@ function renderer(canvas) {
   }
   function hud(scene) {
     const {world,p,clock}=scene;
-    panel(20,18,218,96);
-    vital(32,43,'HEALTH',p.health,C.berry,4,p.immune>0);
-    vital(32,80,'HUNGER',p.hunger,p.hunger<25?C.ember:C.amber,5,p.hunger<25&&Math.sin(world.time*9)<0);
+    panel(20,18,233,105);
+    vital(32,49,'HEALTH',p.health,C.berry,4,p.immune>0);
+    vital(32,91,'HUNGER',p.hunger,p.hunger<25?C.ember:C.amber,5,p.hunger<25&&Math.sin(world.time*9)<0);
     dial(clock);
-    panel(1033,18,227,143);
-    text('WARDEN’S TASKS',1051,42,11,C.amber);rule(1051,51,190);
+    panel(950,18,310,170);
+    text('WARDEN’S TASKS',969,45,20,C.amber);rule(969,54,270);
     const tasks=[['Gather stores',world.goals.gather],['Light a campfire',world.goals.fire],['Roast a berry',world.goals.roast],['Survive the night',world.reports.length>0]];
     tasks.forEach(([label,done],i)=>{
-      const y=70+i*23;
-      g.strokeStyle=done?C.amber:C.muted;g.strokeRect(1052,y-10,11,11);
-      if (done) line([[1054,y-5],[1057,y-2],[1062,y-9]],C.gold,1.6);
-      text(label,1074,y,13,done?C.gold:C.cream);
+      const y=78+i*29;
+      g.strokeStyle=done?C.amber:C.muted;g.strokeRect(970,y-14,15,15);
+      if (done) line([[972,y-6],[976,y-2],[983,y-12]],C.gold,2.4);
+      text(label,993,y,23,done?C.gold:C.cream);
     });
     if(clock.phase==='dusk' || emberRain(clock)) {
-      panel(430,110,420,55,.83);
-      serif(emberRain(clock)?'EMBER RAIN':'THE GLOAM STIRS',640,134,19,C.gold,'center');
-      text(emberRain(clock)?'The fire burns twice as fast':'Light the fire, or trust the dark?',640,153,12,C.cream,'center');
+      panel(400,115,480,66,.92);
+      serif(emberRain(clock)?'EMBER RAIN':'THE GLOAM STIRS',640,143,27,C.gold,'center');
+      text(emberRain(clock)?'The fire burns twice as fast':'Light the fire, or trust the dark?',640,169,18,C.cream,'center');
     }
-    text('WARDEN’S STORES',22,629,11,C.cream);
+    text('WARDEN’S STORES',22,620,17,C.cream);
     stores.forEach((label,i)=>{
-      const x=20+i*84;
-      panel(x,640,78,58);
-      icon(i,x+19,661);
-      text(String(p.inventory[i]).padStart(2,'0'),x+66,666,19,C.cream,'right');
-      text(['KINDLING','BERRY','STONE','ROASTED'][i],x+39,687,9,C.muted,'center');
+      const x=20+i*99;
+      panel(x,631,94,67);
+      icon(i,x+20,657,1.17);
+      text(String(p.inventory[i]).padStart(2,'0'),x+82,667,34,C.cream,'right');
+      text(['KINDLING','BERRY','STONE','ROASTED'][i],x+47,691,16,C.cream,'center');
     });
-    text('BUILD',840,609,11,C.cream);
+    text('BUILD',774,605,17,C.cream);
     builds.forEach((b,i)=>{
-      const x=838+i*141, active=p.selected===i, can=affords(p.inventory,b.cost);
-      panel(x,620,136,78,can?.97:.79);
-      if(active) line([[x+8,623],[x+128,623]],C.amber,3);
-      diamond(x+16,640,8,can?C.amber:C.muted);text(i+1,x+16,643,9,C.bark,'center');
-      text(b.name,x+30,645,14,can?C.cream:C.muted);
-      rule(x+12,655,112);
-      text(b.recipe,x+13,675,11,can?C.gold:C.muted);
-      if(i===2&&p.torch>0) text(Math.ceil(p.torch)+'s',x+123,690,9,C.gold,'right');
+      const x=772+i*164, active=p.selected===i, can=affords(p.inventory,b.cost);
+      panel(x,615,160,83,can?.97:.94);
+      if(active) line([[x+8,618],[x+152,618]],C.amber,3);
+      diamond(x+16,641,10,can?C.amber:C.muted);text(i+1,x+16,646,14,C.bark,'center');
+      text(b.name,x+31,648,22,can?C.cream:C.muted);
+      rule(x+12,656,136);
+      text(b.recipe,x+12,680,16,can?C.gold:C.muted);
+      if(i===2&&p.torch>0) text(Math.ceil(p.torch)+'s',x+150,693,12,C.gold,'right');
     });
-    panel(365,658,464,40,.9);text(prompt(scene),597,682,13,C.cream,'center');
+    panel(418,651,347,47,.94);text(prompt(scene),591.5,681,14,C.cream,'center');
     arrows(scene);
   }
   function title(scene) {
@@ -1043,40 +1046,40 @@ function renderer(canvas) {
     const lost=screen==='end'&&!won;
     const ending=won||lost;
     g.fillStyle=rgba(C.ink,.61);g.fillRect(0,0,W,H);
-    panel(299,86,682,548);
-    text(lost?'WARDEN’S RECORD':`DAWN REPORT   /   NIGHT ${String(last.night).padStart(2,'0')}`,640,124,12,C.amber,'center');
-    serif(won?'THE HOLLOW WAKES — 3 NIGHTS KEPT':lost?'THE LIGHT WENT OUT':'THE FIRE HELD',640,169,won?28:35,C.cream,'center');
-    rule(330,191,620);
+    panel(232,73,816,575,.98);
+    text(lost?'WARDEN’S RECORD':`DAWN REPORT   /   NIGHT ${String(last.night).padStart(2,'0')}`,640,124,21,C.amber,'center');
+    serif(won?'THE HOLLOW WAKES — 3 NIGHTS KEPT':lost?'THE LIGHT WENT OUT':'THE FIRE HELD',640,169,won?37:40,C.cream,'center');
+    rule(263,191,754);
     if(last) {
-      diamond(388,259,50,C.barkLight);diamond(388,259,43,C.deep);
-      serif(last.grade,388,275,49,C.gold,'center');
+      diamond(320,257,48,C.barkLight);diamond(320,257,41,C.deep);
+      serif(last.grade,320,275,53,C.gold,'center');
       const columns=[['gathered','GATHERED'],['burned','BURNED'],['eaten','EATEN'],['dissolved','DISSOLVED']];
-      columns.forEach(([key,label],i)=>text(label,543+i*114,225,10,C.amber,'center'));
+      columns.forEach(([key,label],i)=>text(label,545+i*143,219,21,C.amber,'center'));
       const rows=ending?world.reports:[last];
       rows.forEach((record,i)=>{
-        const y=253+i*24;
-        text(`NIGHT ${record.night}`,453,y,10,C.muted);
-        columns.forEach(([key],j)=>text(record[key],543+j*114,y,15,C.cream,'center'));
+        const y=251+i*28;
+        text(`NIGHT ${record.night}`,377,y,20,C.cream);
+        columns.forEach(([key],j)=>text(record[key],545+j*143,y,27,C.cream,'center'));
       });
       if(!ending) text(`Fire uptime ${Math.round(last.uptime/T.night*100)}%   ·   Damage taken ${Math.round(last.damage)}`,454,292,12,C.muted);
     }
-    rule(330,325,620);
-    text('FEATS',331,351,11,C.amber);
+    rule(263,325,754);
+    text('FEATS',263,351,17,C.amber);
     const feats=[...world.feats];
     feats.forEach((feat,i)=>{
-      const x=331+i%5*124,y=369+Math.floor(i/5)*29;
-      panel(x,y,116,24,.72);text(feat,x+58,y+16,11,C.gold,'center');
+      const x=263+i%5*151,y=369+Math.floor(i/5)*29;
+      panel(x,y,142,25,.86);text(feat,x+71,y+18,15,C.gold,'center');
     });
     if (!feats.length) text('No feats earned',331,386,13,C.muted);
-    rule(330,432,620);
+    rule(263,432,754);
     if (ending) {
       const totals=[[world.reports.length,'NIGHTS KEPT'],[world.total.dissolved,'GLOAM DISSOLVED'],[p.inventory.reduce((a,b)=>a+b,0),'STORES LEFT']];
       totals.forEach(([n,label],i)=>{
-        const x=426+i*214;
-        serif(n,x,484,36,C.gold,'center');text(label,x,507,11,C.muted,'center');
+        const x=390+i*250;
+        serif(n,x,484,48,C.gold,'center');text(label,x,511,20,C.cream,'center');
       });
       for (const b of endButtons) {
-        panel(b.x,b.y,b.w,b.h);text(b.label,b.x+b.w/2,b.y+29,13,C.gold,'center');
+        panel(b.x,b.y,b.w,b.h);text(b.label,b.x+b.w/2,b.y+30,17,C.gold,'center');
       }
     } else {
       text('NEXT VIGIL',332,460,11,C.amber);
