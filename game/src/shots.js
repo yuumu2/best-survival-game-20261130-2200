@@ -9,6 +9,12 @@ const home={x:1200,y:806};
 const campside={x:1180,y:797};
 const torchStand={x:1350,y:750};
 const storesIndex={tree:0,bush:1,rock:2};
+function frameShot(scene,zoom,x,y) {
+  scene.cam.x+=x;
+  scene.cam.y+=y;
+  scene.cam.zoom=zoom;
+  return scene;
+}
 function swingSubject(p,wraiths) {
   if (p.swing<T.swingTime*.25 || p.swing>T.swingTime*.78) return;
   const sign=places[0];
@@ -98,9 +104,11 @@ export function stageShot(name,seed,rules) {
   if (name==='cover') {
     stock('tree',10);stock('bush',3);stock('rock',3);
     build(1,wall);walk({x:1146,y:805});
-    while(scene.screen==='play' && (clock.phase!=='dusk'||clock.elapsed<11.2)) tick();
+    while(scene.screen==='play' && (clock.phase!=='dusk'||clock.elapsed<10.8)) tick();
     tick({select:0});
-    scene.mouse={x:hearth.x-scene.cam.x,y:hearth.y-scene.cam.y};
+    tick({place:hearth});
+    walk({x:1145,y:790});
+    tick({fire:true});
     return scene;
   }
   stock('tree',name==='day'?9:20);
@@ -111,7 +119,7 @@ export function stageShot(name,seed,rules) {
     const tree=world.nodes.filter(n=>n.kind==='tree'&&n.stock).sort((a,b)=>distance(a,home)-distance(b,home))[0];
     walk({x:tree.x,y:tree.y+22});
     wait(1.78,{gather:true});
-    return scene;
+    return frameShot(scene,1.23,118,68);
   }
   const low=name==='night';
   prep(low?3:8,low?8:16);
@@ -135,7 +143,9 @@ export function stageShot(name,seed,rules) {
         if(score>bestScore){bestScore=score;best=structuredClone({...scene,world:{...world,random:null}});}
       }
     }
-    if(low) return best||scene;
+    if(low) {
+      return best?frameShot(best,1.16,323,-13):scene;
+    }
     if(scene.screen!=='dawn' || night===T.nights) return scene;
     nextDay(scene);
     prep(10,night===1?19:14);

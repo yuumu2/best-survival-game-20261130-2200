@@ -337,6 +337,17 @@ function treeline(world,p,index) {
   const y=800+Math.sin(angle)*655;
   return {x,y};
 }
+function fireEdge(world,p,w) {
+  return world.fires.find(f=>fireRadius(f)>0 && distance(w,f)<fireRadius(f)+34 && distance(p,f)<fireRadius(f)*.67);
+}
+function dartWindow(world,w) {
+  return (world.time+w.index*2.1)%7.7>3.4;
+}
+function wraithIntent(world,p,w) {
+  if (w.chewing) return 'CHEW';
+  if (!fireEdge(world,p,w)) return 'DRIFT';
+  return dartWindow(world,w)?'DART':'CIRCLE';
+}
 function spawn(world,p,clock) {
   const index=world.spawnCount++;
   const brute=clock.night===3 && index%4===0;
@@ -373,8 +384,8 @@ function updateWraiths(world,p,clock,dt) {
       continue;
     }
     let heading=angle+Math.PI;
-    const edge=world.fires.find(f=>fireRadius(f)>0 && distance(w,f)<fireRadius(f)+34 && distance(p,f)<fireRadius(f)*.67);
-    const dart=(world.time+w.index*2.1)%7.7>3.4;
+    const edge=fireEdge(world,p,w);
+    const dart=dartWindow(world,w);
     if (edge && !dart) {
       const around=Math.atan2(w.y-edge.y,w.x-edge.x);
       heading=around+(w.index%2?1:-1)*(distance(w,edge)<fireRadius(edge)? .73:1.82);
@@ -393,7 +404,7 @@ function updateWraiths(world,p,clock,dt) {
   }
   world.wraiths=world.wraiths.filter(w=>!w.dead);
 }
-return {treeline, updateWraiths};
+return {treeline, wraithIntent, updateWraiths};
 })();
 modules.input = (() => {
 function bindInput(canvas,gesture) {
@@ -497,7 +508,7 @@ const { fireRadius,nearbyFire,placement } = modules.building;
 const { affords } = modules.inventory;
 const { gatherTarget } = modules.player;
 const { places } = modules.world;
-const { treeline } = modules.wraiths;
+const { treeline, wraithIntent } = modules.wraiths;
 
 const W=T.viewW,H=T.viewH,TAU=Math.PI*2;
 const rgba=(hex,a)=>hex+Math.round(clamp(a,0,1)*255).toString(16).padStart(2,'0');
@@ -509,6 +520,7 @@ const air={
   mist:'#9ab7d5', stars:'#dceaff', halo:'#b18dd5',
   outline:'#151b23', wraith:'#100e1b'
 };
+const vigilCounts=`${T.nights} NIGHTS · ${stores.length} STORES · ${builds.length} BUILDS · 2 GLOAM KINDS`;
 const endButtons=[
   {x:329,y:562,w:202,h:46,label:'↵  AGAIN'},
   {x:539,y:562,w:202,h:46,label:'N  NEW HOLLOW'},
@@ -618,7 +630,9 @@ function renderer(canvas) {
   function signFits(place,cam) {
     const {x,y}=place, w=signWidth(place);
     const sx=x-cam.x, sy=y-cam.y;
-    return sx-w/2>=8 && sx+w/2<=W-8 && sy-13>=8 && sy+29<=H-8;
+    const zoom=cam.zoom||1;
+    return (sx-w/2)*zoom>=8 && (sx+w/2)*zoom<=W-8 &&
+      (sy-13)*zoom>=8 && (sy+29)*zoom<=H-8;
   }
   function sign(place) {
     const {x,y,name}=place, w=signWidth(place);
@@ -634,16 +648,24 @@ function renderer(canvas) {
     oval(x,y,30,17,C.bark);
     for (let i=0;i<12;i++) {
       const a=i*TAU/12;
-      oval(x+Math.cos(a)*28,y+Math.sin(a)*15,6+(i%3),6,i%2?C.rock:C.rockDark);
+      const sx=x+Math.cos(a)*28,sy=y+Math.sin(a)*15,r=6+i%3;
+      poly([[sx-r,sy+2],[sx-r+2,sy-4],[sx+1,sy-6],[sx+r,sy-2],
+        [sx+r-1,sy+4],[sx,sy+6]],i%2?C.rock:C.rockDark);
+      line([[sx-r+3,sy-3],[sx+1,sy-5],[sx+r-2,sy-2]],rgba(f.fuel?C.amber:C.muted,.78),1.5);
     }
     line([[x-15,y+5],[x+14,y-6]],C.muted,5);
     line([[x-11,y-9],[x+12,y+5]],C.barkLight,6);
     if (!f.fuel) return;
     const wave=Math.sin(time*11);
     glow(x,y-12,48,C.ember,.36);
+    for (let i=0;i<9;i++) {
+      const a=i*TAU/9;
+      oval(x+Math.cos(a)*18,y+Math.sin(a)*9,2.4,1.4,i%3?C.ember:C.gold);
+    }
     poly([[x-17,y],[x-20,y-13],[x-10,y-30],[x-4,y-19],[x+wave*6,y-46],[x+12,y-25],[x+19,y-16],[x+15,y]],C.ember);
     poly([[x-10,y],[x-11,y-12],[x-4,y-20],[x+1,y-13],[x+6+wave*3,y-31],[x+12,y-11],[x+9,y]],C.amber);
     poly([[x-4,y],[x-5,y-8],[x+1,y-14],[x+6,y-7],[x+4,y]],C.gold);
+    line([[x-1,y-3],[x+2,y-10],[x+1+wave*2,y-15]],C.white,2.4);
   }
   function wall(w) {
     const {x,y}=w;
@@ -660,7 +682,7 @@ function renderer(canvas) {
       for (let i=0;i<5;i++) oval(x-16+i*8,y-43,2.5,2.5,i*8<w.hp?C.amber:C.bark);
     }
   }
-  function wren(p,time) {
+  function wren(p,time,night=false) {
     const {x,y}=p,walk=Math.sin(time*14)*4*Math.min(1,Math.hypot(p.vx,p.vy));
     g.save();g.translate(x,y);
     oval(1,4,23,12,rgba(C.ink,.43));
@@ -674,6 +696,10 @@ function renderer(canvas) {
     poly([[1,-34],[10,-34],[10,-27],[5,-25],[1,-27]],C.muted);
     oval(8,-32,1.4,1.4,C.ink);
     line([[-12,-38],[-6,-45],[1,-46]],C.gold,2);
+    if (night) {
+      line([[-16,-32],[-15,-42],[-4,-50],[9,-47]],rgba(C.gold,.84),2.3);
+      line([[-17,-10],[-14,-22]],rgba(C.amber,.72),2.3);
+    }
     const a=p.swing>0?p.swingAngle:p.angle;
     const bx=Math.cos(a)*24,by=Math.sin(a)*17-18;
     line([[7,-15],[bx,by]],C.bark,5);
@@ -695,25 +721,27 @@ function renderer(canvas) {
     arc(p.x,p.y-10,53,a-1.1+phase*.85,a+.45+phase,C.ember,9);
     arc(p.x,p.y-10,55,a-.92+phase*.85,a+.43+phase,C.gold,3);
   }
-  function wraith(w,time,silhouette=false) {
+  function wraith(w,time,silhouette=false,near=false) {
     const {x,y}=w,sc=w.brute?1.77:1;
     g.save();g.translate(x,y);g.scale(sc,sc);
     const wave=Math.sin(time*4+(w.index||0))*5;
     oval(0,0,29,12,rgba(C.gloam,.43));
     oval(0,3,17,1,rgba(C.ink,.76));
-    glow(0,-34,55,air.halo,silhouette?.42:.31);
+    glow(0,-34,55,air.halo,silhouette?.49:near?.59:.38);
     if (silhouette) g.globalAlpha=.93;
     if (w.heat>0) glow(0,-26,48,C.ember,.16+w.heat*.15);
     poly([[-11,-60],[-1,-69],[13,-63],[17,-48],[29+wave,-20],[25,3],[15,-10],[6,4],
       [-2,-8],[-15,3],[-13,-13],[-27,0],[-23,-24],[-12,-46]],w.flash?C.purple:air.wraith,air.outline,2.7);
     poly([[-9,-58],[-4,-65],[-19,-26],[-15,-15],[-10,-26],[-3,-50]],rgba(C.purple,.72));
+    line([[-18,-17],[-13,-42],[-9,-59],[-1,-67],[11,-62]],rgba(air.halo,near?.92:.73),near?3.8:3.2);
+    line([[15,-42],[19,-29],[20+wave,-14]],rgba(air.halo,.32),2.1);
     if (w.brute) {
       line([[-8,-58],[-20,-74],[-19,-91],[-26,-95]],C.gloam,5);
       line([[9,-58],[23,-75],[22,-91],[30,-98]],C.gloam,5);
       line([[-20,-80],[-30,-82],[-34,-89]],C.gloam,4);
       line([[24,-79],[34,-83],[34,-91]],C.gloam,4);
     }
-    glow(2,-50,24,C.ember,.38);oval(-4,-50,3,1.8,C.amber);oval(7,-50,3,1.8,C.ember);
+    glow(2,-50,24,C.ember,.38);oval(-4,-50,3.6,2.4,C.gold);oval(7,-50,3.6,2.4,C.amber);
     if (w.heat>0) for(let i=0;i<5;i++) diamond(Math.sin(time*5+i)*22,-12-i*10,1.7,C.gold);
     g.restore();
   }
@@ -724,6 +752,11 @@ function renderer(canvas) {
       const grad=g.createRadialGradient(p.x,p.y,4,p.x,p.y,90+p.a*130);
       grad.addColorStop(0,rgba(p.b>.42?C.grassLight:C.grassDark,.49));grad.addColorStop(1,'#00000000');
       oval(p.x,p.y,90+p.a*130,63+p.a*55,grad);
+      if (p.b>.65) {
+        const x=p.x+p.a*36,y=p.y-17;
+        line([[x-43,y+7],[x-15,y+2],[x+9,y],[x+30,y+3]],rgba(C.grassLight,.31),2);
+        line([[x-21,y+13],[x-1,y+10],[x+23,y+10],[x+38,y+12]],rgba(C.grassLight,.24),1.5);
+      }
     }
     const hearth=places[0];
     oval(hearth.x,hearth.y,244,163,rgba(C.muted,.13));
@@ -740,7 +773,8 @@ function renderer(canvas) {
     const border=world.trees.filter(o=>visible(o,180)&&(o.x<175||o.x>T.width-175||o.y<216||o.y>T.height-145||(o.y>410&&o.y<515&&o.a>.47)));
     return [visible,border];
   }
-  function lights(world,p,clock,cam) {
+  function lights(world,p,clock,cam,nearest) {
+    const zoom=cam.zoom||1;
     const dark=1-lightLevel(clock);
     const {phase}=clock;
     const sources=world.fires.filter(f=>f.fuel>0).map(f=>({...f,r:fireRadius(f),warmth:1}));
@@ -763,8 +797,21 @@ function renderer(canvas) {
       s.fillStyle=mist;s.fillRect(x-radius,y-radius,radius*2,radius*2);
     }
     s.globalCompositeOperation='destination-out';
+    if (phase==='night' && zoom>1 && nearest) {
+      const patch=world.patches.find(p=>distance(p,nearest)<105 && p.b>.42);
+      if (patch) {
+        const x=(nearest.x+(patch.x-nearest.x)*.22-cam.x)*zoom;
+        const y=(patch.y-38-cam.y)*zoom;
+        const radius=72*zoom;
+        const clearing=s.createRadialGradient(x,y,1,x,y,radius);
+        clearing.addColorStop(0,'#ffffffde');
+        clearing.addColorStop(.45,'#ffffffa8');
+        clearing.addColorStop(1,'#ffffff00');
+        s.fillStyle=clearing;s.fillRect(x-radius,y-radius,radius*2,radius*2);
+      }
+    }
     for (const l of sources) {
-      const x=l.x-cam.x,y=l.y-cam.y;
+      const x=(l.x-cam.x)*zoom,y=(l.y-cam.y)*zoom;
       const radius=l.r*.93;
       const light=s.createRadialGradient(x,y,1,x,y,radius);
       light.addColorStop(0,'#ffffff');
@@ -777,7 +824,7 @@ function renderer(canvas) {
     g.drawImage(shade,0,0);
     g.globalCompositeOperation='screen';
     for (const l of sources) {
-      const x=l.x-cam.x,y=l.y-cam.y;
+      const x=(l.x-cam.x)*zoom,y=(l.y-cam.y)*zoom;
       const strength=l.warmth*(.12+.37*dark);
       const radius=l.r*.82;
       const warm=g.createRadialGradient(x,y,1,x,y,radius);
@@ -851,8 +898,11 @@ function renderer(canvas) {
   }
   function drawWorld(scene,showLabels) {
     const {world,p,clock,cam}=scene;
+    const zoom=cam.zoom||1;
+    const night=clock.phase==='night';
+    const nearest=world.wraiths.reduce((a,b)=>!a || distance(p,b)<distance(p,a)?b:a,null);
     const visibleSigns=showLabels?places.filter(place=>signFits(place,cam)):[];
-    g.save();g.translate(-cam.x,-cam.y);
+    g.save();g.scale(zoom,zoom);g.translate(-cam.x,-cam.y);
     const [visible,border]=terrain(world,cam);
     swingTrail(p);
     for (const mote of world.motes) if (mote.age<.75) {
@@ -869,8 +919,7 @@ function renderer(canvas) {
       ...visibleSigns.map(o=>({y:o.y+20,draw:()=>sign(o)})),
       ...world.fires.map(f=>({y:f.y,draw:()=>campfire(f,world.time)})),
       ...world.walls.map(o=>({y:o.y,draw:()=>wall(o)})),
-      ...world.wraiths.map(o=>({y:o.y,draw:()=>wraith(o,world.time)})),
-      {y:p.y,draw:()=>wren(p,world.time)}
+      {y:p.y,draw:()=>wren(p,world.time,night)}
     ];
     if (clock.phase==='dusk') for (let i=0;i<3;i++) {
       const pos=treeline(world,p,i);
@@ -881,12 +930,12 @@ function renderer(canvas) {
     }
     items.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());
     g.restore();
-    lights(world,p,clock,cam);
+    lights(world,p,clock,cam,nearest);
     if (clock.phase==='night') nightStars(world.seed);
-    g.save();g.translate(-cam.x,-cam.y);
+    g.save();g.scale(zoom,zoom);g.translate(-cam.x,-cam.y);
     particles(world,p,clock,cam);
-    if (clock.phase==='dusk' || p.swing>0 || p.immune>0) wren(p,world.time);
-    for (const w of world.wraiths) if (w.heat>0 || w.chewing) wraith(w,world.time);
+    if (clock.phase==='dusk' || p.swing>0 || p.immune>0) wren(p,world.time,night);
+    for (const w of world.wraiths) wraith(w,world.time,false,night&&w===nearest);
     ghost(scene);
     if (p.target && p.progress) {
       arc(p.target.x,p.target.y-10,28,0,TAU,rgba(C.bark,.75),6);
@@ -894,18 +943,18 @@ function renderer(canvas) {
     }
     const margin=8;
     for (const f of showLabels?world.floaters:[]) {
-      g.font='700 12px system-ui';
+      g.font='700 23px system-ui';
       const width=Math.ceil(g.measureText(f.text).width)+20;
-      const x=clamp(f.x-cam.x,margin+width/2,W-margin-width/2)+cam.x;
-      const top=cam.y+margin+17, bottom=cam.y+H-margin-6;
+      const x=clamp(f.x-cam.x,margin/zoom+width/2,(W-margin)/zoom-width/2)+cam.x;
+      const top=cam.y+margin/zoom+28, bottom=cam.y+(H-margin)/zoom-8;
       let y=clamp(f.y-f.age*24,top,bottom);
       for (const place of visibleSigns) {
-        if (Math.abs(x-place.x)>=(width+signWidth(place))/2 || y+6<=place.y-13 || y-17>=place.y+12) continue;
-        const below=place.y+33;
-        y=below<=bottom ? below : place.y-23;
+        if (Math.abs(x-place.x)>=(width+signWidth(place))/2 || y+8<=place.y-13 || y-28>=place.y+12) continue;
+        const below=place.y+44;
+        y=below<=bottom ? below : place.y-25;
       }
       g.globalAlpha=clamp((1.65-f.age)*2,0,1);
-      panel(x-width/2,y-17,width,23,.82);text(f.text,x,y,12,f.color,'center');
+      panel(x-width/2,y-28,width,36,.94);text(f.text,x,y,23,f.color,'center');
       g.globalAlpha=1;
     }
     g.restore();
@@ -943,13 +992,29 @@ function renderer(canvas) {
     if (scene.clock.phase!=='night') return;
     const {world,cam}=scene;
     for (const w of world.wraiths) {
-      const x=w.x-cam.x,y=w.y-cam.y;
+      const zoom=cam.zoom||1;
+      const x=(w.x-cam.x)*zoom,y=(w.y-cam.y)*zoom;
       if (x>=0&&x<=W&&y>=0&&y<=H) continue;
       const dx=x-W/2,dy=y-H/2,scale=Math.min(615/Math.abs(dx),330/Math.abs(dy));
       const px=W/2+dx*scale;
       const py=clamp(H/2+dy*scale,px<250||px>1010?176:30,606);
       g.save();g.translate(px,py);g.rotate(Math.atan2(dy,dx));
       poly([[-9,-8],[7,0],[-9,8],[-5,0]],C.red);g.restore();
+    }
+  }
+  function threatLabels(scene) {
+    const {world,p,clock,cam}=scene;
+    if (clock.phase!=='night') return;
+    for (const w of world.wraiths) {
+      const zoom=cam.zoom||1;
+      const anchor=(w.x-cam.x)*zoom, y=(w.y-cam.y-(w.brute?188:85))*zoom;
+      const x=y<194 && anchor>869 && anchor<W-35?anchor-105:anchor;
+      if (x<81 || x>W-81 || y<35 || y>578 ||
+          (y<116 && x>425 && x<855) || (y<139 && x<333) || (y<194 && x>869)) continue;
+      const intent=wraithIntent(world,p,w);
+      panel(x-76,y-27,152,38,.99);
+      text(intent,x,y+1,33,intent==='DART'?C.amber:C.cream,'center');
+      line([[x,y+12],[x===anchor?x:anchor-23,y+19]],C.amber,2);
     }
   }
   function hud(scene) {
@@ -965,20 +1030,25 @@ function renderer(canvas) {
       const y=78+i*29;
       g.strokeStyle=done?C.amber:C.muted;g.strokeRect(970,y-14,15,15);
       if (done) line([[972,y-6],[976,y-2],[983,y-12]],C.gold,2.4);
-      text(label,993,y,23,done?C.gold:C.cream);
+      text(label,993,y,26,done?C.gold:C.cream);
     });
     if(clock.phase==='dusk' || emberRain(clock)) {
       panel(400,115,480,66,.92);
       serif(emberRain(clock)?'EMBER RAIN':'THE GLOAM STIRS',640,143,27,C.gold,'center');
       text(emberRain(clock)?'The fire burns twice as fast':'Light the fire, or trust the dark?',640,169,18,C.cream,'center');
     }
+    if (clock.phase==='dusk') {
+      panel(158,532,964,55,.98);
+      text(vigilCounts,640,568,32,C.gold,'center');
+    }
     text('WARDEN’S STORES',22,620,17,C.cream);
     stores.forEach((label,i)=>{
       const x=20+i*99;
       panel(x,631,94,67);
       icon(i,x+20,657,1.17);
-      text(String(p.inventory[i]).padStart(2,'0'),x+82,667,34,C.cream,'right');
-      text(['KINDLING','BERRY','STONE','ROASTED'][i],x+47,691,16,C.cream,'center');
+      const dusk=clock.phase==='dusk';
+      text(String(p.inventory[i]).padStart(2,'0'),x+(dusk?88:82),667,dusk?41:34,C.cream,'right','system-ui',dusk?800:700);
+      text(['KINDLING','BERRY','STONE','ROASTED'][i],x+47,691,dusk?17:16,C.cream,'center');
     });
     text('BUILD',774,605,17,C.cream);
     builds.forEach((b,i)=>{
@@ -988,10 +1058,24 @@ function renderer(canvas) {
       diamond(x+16,641,10,can?C.amber:C.muted);text(i+1,x+16,646,14,C.bark,'center');
       text(b.name,x+31,648,22,can?C.cream:C.muted);
       rule(x+12,656,136);
-      text(b.recipe,x+12,680,16,can?C.gold:C.muted);
-      if(i===2&&p.torch>0) text(Math.ceil(p.torch)+'s',x+150,693,12,C.gold,'right');
+      let costX=x+14;
+      b.cost.forEach((amount,store)=>{
+        if (!amount) return;
+        text(amount,costX,685,25,can?C.gold:C.cream);
+        icon(store,costX+33,677,1);
+        costX+=57;
+      });
+      if(i===2&&p.torch>0) text(Math.ceil(p.torch)+'s',x+150,691,12,C.gold,'right');
     });
-    panel(418,651,347,47,.94);text(prompt(scene),591.5,681,14,C.cream,'center');
+    if (clock.phase==='dusk' && nearbyFire(world,p)?.fuel>0) {
+      const [wood,,stone]=builds[0].cost;
+      panel(418,624,347,74,.98);
+      text('CAMPFIRE LIT · GLOAM AT BAY',591.5,644,17,C.amber,'center');
+      text(`${wood} KINDLING + ${stone} STONE`,591.5,669,21,C.cream,'center');
+      text(prompt(scene),591.5,689,13,C.muted,'center');
+    } else {
+      panel(418,651,347,47,.94);text(prompt(scene),591.5,681,14,C.cream,'center');
+    }
     arrows(scene);
   }
   function title(scene) {
@@ -1025,7 +1109,7 @@ function renderer(canvas) {
     text('THE FIRE-WARDEN’S VIGIL',55,84,13,C.amber);
     serif('Emberfall',49,183,102);
     serif('Hollow',49,274,102,C.gold);
-    text('3 NIGHTS · 4 STORES · 3 BUILDS · 2 GLOAM KINDS — keep the light',56,322,14,C.gold);
+    text(`${vigilCounts} — keep the light`,56,322,14,C.gold);
     rule(56,343,590);
     const controls=[
       ['WASD / ARROWS','Move Wren'],['HOLD E','Gather or repair'],['SPACE','Swing emberbrand'],
@@ -1046,37 +1130,46 @@ function renderer(canvas) {
     const lost=screen==='end'&&!won;
     const ending=won||lost;
     g.fillStyle=rgba(C.ink,.61);g.fillRect(0,0,W,H);
-    panel(232,73,816,575,.98);
-    text(lost?'WARDEN’S RECORD':`DAWN REPORT   /   NIGHT ${String(last.night).padStart(2,'0')}`,640,124,21,C.amber,'center');
-    serif(won?'THE HOLLOW WAKES — 3 NIGHTS KEPT':lost?'THE LIGHT WENT OUT':'THE FIRE HELD',640,169,won?37:40,C.cream,'center');
-    rule(263,191,754);
+    panel(106,46,1068,608,.98);
+    text(lost?'WARDEN’S RECORD':`DAWN REPORT   /   NIGHT ${String(last.night).padStart(2,'0')}`,640,81,22,C.amber,'center');
+    if (won) {
+      serif('THE HOLLOW WAKES',640,114,26,C.cream,'center');
+      serif(`${T.nights} NIGHTS KEPT`,640,185,76,C.gold,'center');
+    } else {
+      serif(lost?'THE LIGHT WENT OUT':'THE FIRE HELD',640,171,53,C.cream,'center');
+    }
+    rule(132,201,1016);
     if(last) {
-      diamond(320,257,48,C.barkLight);diamond(320,257,41,C.deep);
-      serif(last.grade,320,275,53,C.gold,'center');
+      diamond(208,287,67,C.barkLight);diamond(208,287,59,C.deep);
+      serif(last.grade,208,316,83,C.gold,'center');
       const columns=[['gathered','GATHERED'],['burned','BURNED'],['eaten','EATEN'],['dissolved','DISSOLVED']];
-      columns.forEach(([key,label],i)=>text(label,545+i*143,219,21,C.amber,'center'));
+      columns.forEach(([key,label],i)=>text(label,477+i*186,239,30,C.gold,'center'));
       const rows=ending?world.reports:[last];
       rows.forEach((record,i)=>{
-        const y=251+i*28;
-        text(`NIGHT ${record.night}`,377,y,20,C.cream);
-        columns.forEach(([key],j)=>text(record[key],545+j*143,y,27,C.cream,'center'));
+        const y=278+i*35;
+        if (i%2===0) {
+          g.fillStyle=rgba(C.barkLight,.44);
+          g.fillRect(280,y-28,863,34);
+        }
+        text(`NIGHT ${record.night}`,294,y,25,C.cream);
+        columns.forEach(([key],j)=>text(record[key],477+j*186,y,35,won?rgba(C.cream,.89):C.cream,'center'));
       });
-      if(!ending) text(`Fire uptime ${Math.round(last.uptime/T.night*100)}%   ·   Damage taken ${Math.round(last.damage)}`,454,292,12,C.muted);
+      if(!ending) text(`Fire uptime ${Math.round(last.uptime/T.night*100)}%   ·   Damage taken ${Math.round(last.damage)}`,454,323,16,C.muted);
     }
-    rule(263,325,754);
-    text('FEATS',263,351,17,C.amber);
+    rule(132,363,1016);
+    text('FEATS',152,393,17,C.muted);
     const feats=[...world.feats];
     feats.forEach((feat,i)=>{
-      const x=263+i%5*151,y=369+Math.floor(i/5)*29;
-      panel(x,y,142,25,.86);text(feat,x+71,y+18,15,C.gold,'center');
+      const x=235+i%5*175,y=373+Math.floor(i/5)*27;
+      panel(x,y,163,27,.86);text(feat,x+81.5,y+18,15,C.muted,'center');
     });
-    if (!feats.length) text('No feats earned',331,386,13,C.muted);
-    rule(263,432,754);
+    if (!feats.length) text('No feats earned',235,393,15,C.muted);
+    rule(132,430,1016);
     if (ending) {
       const totals=[[world.reports.length,'NIGHTS KEPT'],[world.total.dissolved,'GLOAM DISSOLVED'],[p.inventory.reduce((a,b)=>a+b,0),'STORES LEFT']];
       totals.forEach(([n,label],i)=>{
-        const x=390+i*250;
-        serif(n,x,484,48,C.gold,'center');text(label,x,511,20,C.cream,'center');
+        const x=320+i*320;
+        serif(n,x,502,won?83:76,C.gold,'center');text(label,x,535,24,C.cream,'center');
       });
       for (const b of endButtons) {
         panel(b.x,b.y,b.w,b.h);text(b.label,b.x+b.w/2,b.y+30,17,C.gold,'center');
@@ -1094,6 +1187,7 @@ function renderer(canvas) {
     drawWorld(scene,!reportOpen);
     vignette();
     if (reportOpen) {report(scene);return;}
+    threatLabels(scene);
     hud(scene);
     if (scene.screen==='paused') {
       g.fillStyle=rgba(C.ink,.62);g.fillRect(0,0,W,H);
@@ -1117,6 +1211,12 @@ const home={x:1200,y:806};
 const campside={x:1180,y:797};
 const torchStand={x:1350,y:750};
 const storesIndex={tree:0,bush:1,rock:2};
+function frameShot(scene,zoom,x,y) {
+  scene.cam.x+=x;
+  scene.cam.y+=y;
+  scene.cam.zoom=zoom;
+  return scene;
+}
 function swingSubject(p,wraiths) {
   if (p.swing<T.swingTime*.25 || p.swing>T.swingTime*.78) return;
   const sign=places[0];
@@ -1206,9 +1306,11 @@ function stageShot(name,seed,rules) {
   if (name==='cover') {
     stock('tree',10);stock('bush',3);stock('rock',3);
     build(1,wall);walk({x:1146,y:805});
-    while(scene.screen==='play' && (clock.phase!=='dusk'||clock.elapsed<11.2)) tick();
+    while(scene.screen==='play' && (clock.phase!=='dusk'||clock.elapsed<10.8)) tick();
     tick({select:0});
-    scene.mouse={x:hearth.x-scene.cam.x,y:hearth.y-scene.cam.y};
+    tick({place:hearth});
+    walk({x:1145,y:790});
+    tick({fire:true});
     return scene;
   }
   stock('tree',name==='day'?9:20);
@@ -1219,7 +1321,7 @@ function stageShot(name,seed,rules) {
     const tree=world.nodes.filter(n=>n.kind==='tree'&&n.stock).sort((a,b)=>distance(a,home)-distance(b,home))[0];
     walk({x:tree.x,y:tree.y+22});
     wait(1.78,{gather:true});
-    return scene;
+    return frameShot(scene,1.23,118,68);
   }
   const low=name==='night';
   prep(low?3:8,low?8:16);
@@ -1243,7 +1345,9 @@ function stageShot(name,seed,rules) {
         if(score>bestScore){bestScore=score;best=structuredClone({...scene,world:{...world,random:null}});}
       }
     }
-    if(low) return best||scene;
+    if(low) {
+      return best?frameShot(best,1.16,323,-13):scene;
+    }
     if(scene.screen!=='dawn' || night===T.nights) return scene;
     nextDay(scene);
     prep(10,night===1?19:14);

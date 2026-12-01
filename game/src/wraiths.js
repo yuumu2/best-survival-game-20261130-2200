@@ -8,6 +8,17 @@ export function treeline(world,p,index) {
   const y=800+Math.sin(angle)*655;
   return {x,y};
 }
+function fireEdge(world,p,w) {
+  return world.fires.find(f=>fireRadius(f)>0 && distance(w,f)<fireRadius(f)+34 && distance(p,f)<fireRadius(f)*.67);
+}
+function dartWindow(world,w) {
+  return (world.time+w.index*2.1)%7.7>3.4;
+}
+export function wraithIntent(world,p,w) {
+  if (w.chewing) return 'CHEW';
+  if (!fireEdge(world,p,w)) return 'DRIFT';
+  return dartWindow(world,w)?'DART':'CIRCLE';
+}
 function spawn(world,p,clock) {
   const index=world.spawnCount++;
   const brute=clock.night===3 && index%4===0;
@@ -44,8 +55,8 @@ export function updateWraiths(world,p,clock,dt) {
       continue;
     }
     let heading=angle+Math.PI;
-    const edge=world.fires.find(f=>fireRadius(f)>0 && distance(w,f)<fireRadius(f)+34 && distance(p,f)<fireRadius(f)*.67);
-    const dart=(world.time+w.index*2.1)%7.7>3.4;
+    const edge=fireEdge(world,p,w);
+    const dart=dartWindow(world,w);
     if (edge && !dart) {
       const around=Math.atan2(w.y-edge.y,w.x-edge.x);
       heading=around+(w.index%2?1:-1)*(distance(w,edge)<fireRadius(edge)? .73:1.82);
