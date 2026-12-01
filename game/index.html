@@ -502,6 +502,12 @@ const { treeline } = modules.wraiths;
 const W=T.viewW,H=T.viewH,TAU=Math.PI*2;
 const rgba=(hex,a)=>hex+Math.round(clamp(a,0,1)*255).toString(16).padStart(2,'0');
 const hash=n=>{const k=Math.sin(n*127.1+311.7)*43758.5453;return k-Math.floor(k);};
+const air={
+  dusk:['#bd5942','#84445a','#30253e'],
+  night:['#101e41','#192d4d','#101728'],
+  dawn:['#ffe1a7','#f5bc82','#c09b72'],
+  mist:'#9ab7d5', stars:'#dceaff', halo:'#b18dd5'
+};
 const endButtons=[
   {x:329,y:562,w:202,h:46,label:'↵  AGAIN'},
   {x:539,y:562,w:202,h:46,label:'N  NEW HOLLOW'},
@@ -579,7 +585,9 @@ function renderer(canvas) {
       const base=-20-tier*24, span=49-tier*9;
       poly([[bend,base-69],[-span*.68,base-27],[-span,base-5],[-span*.42,base-8],[-span*.34,base+2],
         [0,base-3],[span*.45,base+7],[span*.52,base-3],[span,base+3],[span*.66,base-18]],back?C.pine:C.grassDark);
-      poly([[bend,base-64],[-span*.64,base-25],[-span*.89,base-7],[-span*.2,base-21],[0,base-12],[bend+8,base-37]],back?C.pineLight:C.pineLight);
+      poly([[bend,base-64],[-span*.64,base-25],[-span*.89,base-7],[-span*.2,base-21],[0,base-12],[bend+8,base-37]],C.pineLight);
+      poly([[bend,base-69],[span*.66,base-18],[span,base+3],[span*.52,base-3],
+        [span*.45,base+7],[0,base-3],[span*.16,base-31]],rgba(C.ink,.28));
       line([[-span*.62,base-17],[-span*.3,base-23],[-span*.15,base-32]],rgba(C.paleMoss,.35),1.5);
     }
     g.restore();
@@ -604,9 +612,14 @@ function renderer(canvas) {
     line([[x-35,y+8],[x-29,y+3],[x-19,y+8],[x-14,y+12]],C.paleMoss,3);
     if (!n.stock) line([[x-7,y-34],[x-3,y-25],[x-12,y-12],[x+1,y-3],[x-3,y+11]],C.ink,3);
   }
+  const signWidth=place=>place.name.length*7.6+27;
+  function signFits(place,cam) {
+    const {x,y}=place, w=signWidth(place);
+    const sx=x-cam.x, sy=y-cam.y;
+    return sx-w/2>=8 && sx+w/2<=W-8 && sy-13>=8 && sy+29<=H-8;
+  }
   function sign(place) {
-    const {x,y,name}=place;
-    const w=name.length*7.6+27;
+    const {x,y,name}=place, w=signWidth(place);
     line([[x-w/2+12,y],[x-w/2+12,y+25],[x-w/2+18,y+26]],C.bark,5);
     line([[x+w/2-12,y],[x+w/2-12,y+25]],C.bark,5);
     poly([[x-w/2,y-13],[x+w/2-5,y-13],[x+w/2,y-6],[x+w/2-3,y+10],[x-w/2+3,y+12]],C.bark);
@@ -637,6 +650,7 @@ function renderer(canvas) {
       const dx=x-49+i*11,dy=y+(i%2)*3;
       poly([[dx,dy+11],[dx,dy-18],[dx+5,dy-30-i%3*3],[dx+10,dy-20],[dx+10,dy+9]],i%2?C.barkLight:C.bark);
       line([[dx+2,dy+5],[dx+2,dy-16],[dx+5,dy-25]],C.muted,1.4);
+      line([[dx+1,dy-19],[dx+5,dy-29-i%3*3],[dx+9,dy-20]],rgba(C.gold,.67));
     }
     line([[x-49,y-7],[x+49,y-7]],C.bark,4);
     if (w.hp<T.wallHp) {
@@ -648,6 +662,7 @@ function renderer(canvas) {
     const {x,y}=p,walk=Math.sin(time*14)*4*Math.min(1,Math.hypot(p.vx,p.vy));
     g.save();g.translate(x,y);
     oval(1,4,23,12,rgba(C.ink,.43));
+    oval(0,6,13,1,rgba(C.ink,.82));
     if (p.immune>0 && Math.floor(p.immune*18)%2) g.globalAlpha=.66;
     line([[-8,-4],[-10,4+walk]],C.bark,7);line([[7,-4],[8,4-walk]],C.bark,7);
     poly([[-11,-30],[9,-31],[16,-14],[21,-4],[3,-7],[-5,-2],[-19,-8]],p.immune>0?C.red:C.berryDark);
@@ -661,19 +676,31 @@ function renderer(canvas) {
     const bx=Math.cos(a)*24,by=Math.sin(a)*17-18;
     line([[7,-15],[bx,by]],C.bark,5);
     glow(bx,by,26,C.ember,.65);diamond(bx,by,6,C.cream);
-    if (p.swing>0) {
-      const phase=1-p.swing/T.swingTime;
-      arc(0,-10,53,a-1.1+phase*.85,a+.45+phase,C.ember,9);
-      arc(0,-10,55,a-.92+phase*.85,a+.43+phase,C.gold,3);
+    if (p.torch>0) {
+      const flicker=Math.sin(time*15)*3;
+      line([[-10,-15],[-29,-22]],C.berryDark,5);
+      line([[-24,-11],[-31,-41]],C.bark,5);
+      line([[-25,-12],[-31,-39]],C.muted,1.5);
+      glow(-31,-44,32,C.ember,.66);
+      poly([[-36,-36],[-40,-44],[-33+flicker,-58],[-26,-45],[-24,-39],[-28,-35]],C.ember);
+      poly([[-34,-36],[-35,-41],[-30+flicker*.5,-51],[-27,-42],[-28,-37]],C.gold);
     }
     g.restore();
+  }
+  function swingTrail(p) {
+    if (p.swing<=0) return;
+    const phase=1-p.swing/T.swingTime, a=p.swingAngle;
+    arc(p.x,p.y-10,53,a-1.1+phase*.85,a+.45+phase,C.ember,9);
+    arc(p.x,p.y-10,55,a-.92+phase*.85,a+.43+phase,C.gold,3);
   }
   function wraith(w,time,silhouette=false) {
     const {x,y}=w,sc=w.brute?1.77:1;
     g.save();g.translate(x,y);g.scale(sc,sc);
     const wave=Math.sin(time*4+(w.index||0))*5;
-    if (silhouette) g.globalAlpha=.7;
     oval(0,0,29,12,rgba(C.gloam,.43));
+    oval(0,3,17,1,rgba(C.ink,.76));
+    glow(0,-34,61,air.halo,silhouette?.55:.34);
+    if (silhouette) g.globalAlpha=.79;
     if (w.heat>0) glow(0,-26,48,C.ember,.16+w.heat*.15);
     poly([[-11,-60],[-1,-69],[13,-63],[17,-48],[29+wave,-20],[25,3],[15,-10],[6,4],
       [-2,-8],[-15,3],[-13,-13],[-27,0],[-23,-24],[-12,-46]],w.flash?C.purple:C.gloam);
@@ -712,36 +739,84 @@ function renderer(canvas) {
     return [visible,border];
   }
   function lights(world,p,clock,cam) {
-    const day=lightLevel(clock), dark=1-day;
-    if (dark<.06) return;
+    const dark=1-lightLevel(clock);
+    const {phase}=clock;
+    const sources=world.fires.filter(f=>f.fuel>0).map(f=>({...f,r:fireRadius(f),warmth:1}));
+    if (p.torch>0) sources.push({x:p.x-31,y:p.y-25,r:T.torchRadius,warmth:.7});
     s.clearRect(0,0,W,H);
     const ambient=s.createLinearGradient(0,0,0,H);
-    ambient.addColorStop(0,rgba(C.gloam,dark*.95));
-    ambient.addColorStop(.58,rgba(C.deep,dark*.87));
-    ambient.addColorStop(1,rgba(C.ink,dark*.92));
+    const colors=air[phase] || air.night;
+    const weight=phase==='dawn'?[.66,.30,.09]:phase==='dusk'?
+      [.71,.56,.82].map(a=>a*dark):[.90,.79,.94].map(a=>a*dark);
+    ambient.addColorStop(0,rgba(colors[0],weight[0]));
+    ambient.addColorStop(.53,rgba(colors[1],weight[1]));
+    ambient.addColorStop(1,rgba(colors[2],weight[2]));
     s.fillStyle=ambient;s.fillRect(0,0,W,H);
+    if (phase==='night') {
+      const mist=s.createLinearGradient(0,H*.30,0,H*.82);
+      mist.addColorStop(0,rgba(air.mist,0));
+      mist.addColorStop(.42,rgba(air.mist,.10));
+      mist.addColorStop(.62,rgba(air.mist,.055));
+      mist.addColorStop(1,rgba(air.mist,0));
+      s.fillStyle=mist;s.fillRect(0,H*.30,W,H*.52);
+    }
     s.globalCompositeOperation='destination-out';
-    const sources=world.fires.filter(f=>f.fuel>0).map(f=>({...f,r:fireRadius(f)}));
-    if (p.torch>0) sources.push({x:p.x,y:p.y,r:T.torchRadius});
     for (const l of sources) {
       const x=l.x-cam.x,y=l.y-cam.y;
-      const light=s.createRadialGradient(x,y,l.r*.12,x,y,l.r*1.09);
-      light.addColorStop(0,'#ffffff');light.addColorStop(.62,'#ffffffc9');light.addColorStop(1,'#ffffff00');
-      s.fillStyle=light;s.fillRect(x-l.r*1.1,y-l.r*1.1,l.r*2.2,l.r*2.2);
+      const radius=l.r*1.24;
+      const light=s.createRadialGradient(x,y,1,x,y,radius);
+      light.addColorStop(0,'#ffffff');
+      light.addColorStop(.40,'#ffffffd9');
+      light.addColorStop(.76,'#ffffff62');
+      light.addColorStop(1,'#ffffff00');
+      s.fillStyle=light;s.fillRect(x-radius,y-radius,radius*2,radius*2);
     }
     s.globalCompositeOperation='source-over';
     g.drawImage(shade,0,0);
     g.globalCompositeOperation='screen';
-    for (const l of sources) glow(l.x-cam.x,l.y-cam.y,l.r,C.ember,.28);
+    for (const l of sources) {
+      const x=l.x-cam.x,y=l.y-cam.y;
+      const strength=l.warmth*(.15+.63*dark);
+      const warm=g.createRadialGradient(x,y,1,x,y,l.r*1.25);
+      warm.addColorStop(0,rgba(C.gold,strength));
+      warm.addColorStop(.32,rgba(C.amber,strength*.69));
+      warm.addColorStop(.68,rgba(C.ember,strength*.30));
+      warm.addColorStop(1,rgba(C.ember,0));
+      oval(x,y,l.r*1.25,l.r*1.25,warm);
+    }
     g.globalCompositeOperation='source-over';
+  }
+  function nightStars(seed) {
+    const field=(seed%65521)*31;
+    for (let i=0;i<62;i++) {
+      const x=hash(field+i*2)*W, y=hash(field+i*2+1)*H*.28;
+      const size=.55+hash(field+i+229)*1.15;
+      const color=rgba(air.stars,(1-y/(H*.34))*(.18+size*.19));
+      if (i%13===0) diamond(x,y,size+1,color);
+      else oval(x,y,size,size,color);
+    }
+  }
+  function vignette() {
+    const edge=g.createRadialGradient(W/2,H/2,H*.34,W/2,H/2,Math.hypot(W,H)/2);
+    edge.addColorStop(0,rgba(C.ink,0));
+    edge.addColorStop(.62,rgba(C.ink,.08));
+    edge.addColorStop(1,rgba('#0c0d18',.39));
+    g.fillStyle=edge;g.fillRect(0,0,W,H);
   }
   function particles(world,p,clock,cam) {
     const time=world.time;
-    for (const f of world.fires) if(f.fuel>0) for(let i=0;i<27;i++) {
-      const a=(time*(.27+hash(i)*.34)+hash(i+25))%1;
-      const x=f.x+(hash(i+4)-.5)*(15+a*107)+Math.sin(a*6+i)*13;
-      const y=f.y-12-a*121;
-      diamond(x,y,1+hash(i+9)*2,rgba(i%4?C.amber:C.cream,1-a));
+    for (const f of world.fires) if (f.fuel>0) {
+      const offset=hash(f.x*17+f.y*41+(world.seed%65521))*127;
+      for (let i=0;i<33;i++) {
+        const key=offset+i, spread=hash(key+4)-.5;
+        const age=(time*(.24+hash(key)*.32)+hash(key+25))%1;
+        const x=f.x+spread*(24+age*116)+Math.sin(age*7+key)*age*16;
+        const y=f.y-22-age*(105+hash(key+54)*72);
+        const fade=(1-age)**1.45*Math.min(1,age*15);
+        const size=.65+hash(key+9)*1.55;
+        if (i%5===0) glow(x,y,size*4,C.ember,fade*.45);
+        oval(x,y,size,size,rgba(i%4?C.amber:C.gold,fade));
+      }
     }
     if (clock.phase==='night' || clock.phase==='dusk') for(let i=0;i<45;i++) {
       const x=cam.x+hash(i+82)*W+Math.sin(time*.7+i)*18;
@@ -755,10 +830,6 @@ function renderer(canvas) {
       line([[x-6,y-7],[x,y]],rgba(i%2?C.ember:C.amber,.55),1.25);
     }
     for (const m of world.motes) {
-      if (m.age<.75) {
-        g.save();g.globalAlpha=(1-m.age/.75)*.73;
-        wraith({...m.echo,heat:2},time);g.restore();
-      }
       glow(m.x,m.y-9,18,C.amber,.7);
       diamond(m.x,m.y-9,4,C.gold);
     }
@@ -775,10 +846,16 @@ function renderer(canvas) {
     g.setLineDash([5,5]);arc(point.x,point.y,p.selected===0?43:29,0,TAU,color,2);g.setLineDash([]);
     g.restore();
   }
-  function drawWorld(scene) {
+  function drawWorld(scene,showLabels) {
     const {world,p,clock,cam}=scene;
+    const visibleSigns=showLabels?places.filter(place=>signFits(place,cam)):[];
     g.save();g.translate(-cam.x,-cam.y);
     const [visible,border]=terrain(world,cam);
+    swingTrail(p);
+    for (const mote of world.motes) if (mote.age<.75) {
+      g.save();g.globalAlpha=(1-mote.age/.75)*.73;
+      wraith({...mote.echo,heat:2},world.time);g.restore();
+    }
     const items=[
       ...border.map(o=>({y:o.y,draw:()=>pine(o.x,o.y,.75+o.a*.79,o.b,2,true)})),
       ...world.nodes.filter(o=>visible(o,175)).map(n=>({y:n.y,draw:()=> {
@@ -786,7 +863,7 @@ function renderer(canvas) {
         if (n.kind==='bush') bush(n);
         if (n.kind==='rock') rock(n);
       }})),
-      ...places.map(o=>({y:o.y+20,draw:()=>sign(o)})),
+      ...visibleSigns.map(o=>({y:o.y+20,draw:()=>sign(o)})),
       ...world.fires.map(f=>({y:f.y,draw:()=>campfire(f,world.time)})),
       ...world.walls.map(o=>({y:o.y,draw:()=>wall(o)})),
       ...world.wraiths.map(o=>({y:o.y,draw:()=>wraith(o,world.time)})),
@@ -802,6 +879,7 @@ function renderer(canvas) {
     items.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());
     g.restore();
     lights(world,p,clock,cam);
+    if (clock.phase==='night') nightStars(world.seed);
     g.save();g.translate(-cam.x,-cam.y);
     particles(world,p,clock,cam);
     if (clock.phase==='dusk' || p.swing>0 || p.immune>0) wren(p,world.time);
@@ -811,11 +889,20 @@ function renderer(canvas) {
       arc(p.target.x,p.target.y-10,28,0,TAU,rgba(C.bark,.75),6);
       arc(p.target.x,p.target.y-10,28,-Math.PI/2,-Math.PI/2+TAU*p.progress/T.gather,C.gold,3);
     }
-    for (const f of world.floaters) {
+    const margin=8;
+    for (const f of showLabels?world.floaters:[]) {
+      g.font='700 12px system-ui';
+      const width=Math.ceil(g.measureText(f.text).width)+20;
+      const x=clamp(f.x-cam.x,margin+width/2,W-margin-width/2)+cam.x;
+      const top=cam.y+margin+17, bottom=cam.y+H-margin-6;
+      let y=clamp(f.y-f.age*24,top,bottom);
+      for (const place of visibleSigns) {
+        if (Math.abs(x-place.x)>=(width+signWidth(place))/2 || y+6<=place.y-13 || y-17>=place.y+12) continue;
+        const below=place.y+33;
+        y=below<=bottom ? below : place.y-23;
+      }
       g.globalAlpha=clamp((1.65-f.age)*2,0,1);
-      const y=f.y-f.age*24;
-      const width=f.text.length*7.3+20;
-      panel(f.x-width/2,y-17,width,23,.82);text(f.text,f.x,y,12,f.color,'center');
+      panel(x-width/2,y-17,width,23,.82);text(f.text,x,y,12,f.color,'center');
       g.globalAlpha=1;
     }
     g.restore();
@@ -836,7 +923,7 @@ function renderer(canvas) {
       oval(x,y,7,7,C.amber);
       for(let i=0;i<8;i++) line([[x+Math.cos(i*TAU/8)*10,y+Math.sin(i*TAU/8)*10],[x+Math.cos(i*TAU/8)*14,y+Math.sin(i*TAU/8)*14]],C.amber,1.2);
     }
-    text(`${clock.phase.toUpperCase()}  /  ${String(clock.night).padStart(2,'0')}`,611,49,11,C.muted);
+    text(`${clock.phase.toUpperCase()} ${clock.night} / ${T.nights}`,611,49,11,C.muted);
     text(countdown(clock),611,69,15,C.cream);
   }
   function prompt(scene) {
@@ -1000,8 +1087,10 @@ function renderer(canvas) {
   }
   return scene=>{
     if (scene.screen==='title') {title(scene);return;}
-    drawWorld(scene);
-    if (scene.screen==='dawn' || scene.screen==='end') {report(scene);return;}
+    const reportOpen=scene.screen==='dawn' || scene.screen==='end';
+    drawWorld(scene,!reportOpen);
+    vignette();
+    if (reportOpen) {report(scene);return;}
     hud(scene);
     if (scene.screen==='paused') {
       g.fillStyle=rgba(C.ink,.62);g.fillRect(0,0,W,H);
@@ -1017,12 +1106,30 @@ modules.shots = (() => {
 const { T, distance } = modules.config;
 const { placement } = modules.building;
 const { gatherTarget } = modules.player;
+const { places } = modules.world;
 
 const hearth={x:1200,y:765};
 const wall={x:1195,y:665};
 const home={x:1200,y:806};
 const campside={x:1180,y:797};
+const torchStand={x:1350,y:750};
 const storesIndex={tree:0,bush:1,rock:2};
+function swingSubject(p,wraiths) {
+  if (p.swing<T.swingTime*.25 || p.swing>T.swingTime*.78) return;
+  const sign=places[0];
+  const progress=1-p.swing/T.swingTime;
+  const trail=Array.from({length:13},(_,i)=>{
+    const angle=p.swingAngle-1.1+progress*.85+i/12*(1.55+progress*.15);
+    return {x:p.x+Math.cos(angle)*55,y:p.y-10+Math.sin(angle)*55};
+  });
+  if (trail.some(point=>Math.abs(point.x-sign.x)<74 && Math.abs(point.y-sign.y)<25)) return;
+  return wraiths.find(w=>{
+    const dx=w.x-p.x, dy=w.y-p.y, range=Math.hypot(dx,dy);
+    return range>76 && range<139 && Math.cos(Math.atan2(dy,dx)-p.swingAngle)>.8 &&
+      !w.flash && (Math.abs(w.x-sign.x)>105 || w.y<sign.y-23 || w.y>sign.y+90) &&
+      trail.every(point=>Math.abs(point.x-w.x)>35 || point.y<w.y-73 || point.y>w.y+9);
+  });
+}
 function stageShot(name,seed,rules) {
   const {newRun,stepRun,nextDay}=rules;
   const scene=newRun(seed);
@@ -1079,9 +1186,18 @@ function stageShot(name,seed,rules) {
     if(fire.fuel<19 && p.inventory[0]) {tick({fire:true,feed:true});return;}
     if (!low) nourish();
     else if (p.hunger<5 && p.inventory[1] && clock.elapsed<51) tick({eat:true});
-    const d=distance(p,campside);
+    const roastBeat=low&&([3,8].some(second=>clock.elapsed>second && clock.elapsed<second+.05));
+    if (roastBeat && !world.fires[0].roasting) {
+      tick({fire:true});
+    }
+    const stand=low&&clock.elapsed>46?torchStand:campside;
+    if (low && clock.elapsed>46 && clock.elapsed<46.1 && !p.torch) {
+      tick({select:2});
+      tick({place:stand});
+    }
+    const d=distance(p,stand);
     const a=target?Math.atan2(target.y-p.y,target.x-p.x):-1.57;
-    tick({x:d>4?(campside.x-p.x)/d:0,y:d>4?(campside.y-p.y)/d:0,
+    tick({x:d>4?(stand.x-p.x)/d:0,y:d>4?(stand.y-p.y)/d:0,
       swing:target&&distance(target,p)<T.swingReach+15,aim:a});
   }
   if (name==='cover') {
@@ -1093,7 +1209,7 @@ function stageShot(name,seed,rules) {
     return scene;
   }
   stock('tree',name==='day'?9:20);
-  stock('rock',3);
+  stock('rock',name==='night'?4:3);
   build(0,hearth);
   build(1,name==='night'?{x:1140,y:735}:wall);
   if (name==='day') {
@@ -1114,11 +1230,13 @@ function stageShot(name,seed,rules) {
     let bestScore=-1, best;
     while(scene.screen==='play' && clock.phase==='night') {
       fight(low);
-      if (low && clock.elapsed>37 && clock.elapsed<59.9) {
+      if (low && p.torch>0 && clock.elapsed<59.9) {
         const dissolves=world.floaters.filter(f=>f.text==='DISSOLVED +1').length;
         const off=world.wraiths.some(w=>w.x<scene.cam.x||w.x>scene.cam.x+T.viewW||w.y<scene.cam.y||w.y>scene.cam.y+T.viewH);
-        const score=Math.min(2,dissolves)*5+(p.swing>0?3:0)+(off?2:0)+
-          (world.wraiths.some(w=>w.chewing)?8:0)+Math.min(1,world.motes.length)*2+clock.elapsed/60;
+        const subject=swingSubject(p,world.wraiths);
+        const score=(subject?28:0)+Math.min(2,dissolves)*3+(p.swing>0?2:0)+(off?1:0)+
+          (world.wraiths.some(w=>w.chewing)?4:0)+clock.elapsed/60+
+          Math.min(distance(p,hearth),190)/40+(p.inventory[3]>0?1:0);
         if(score>bestScore){bestScore=score;best=structuredClone({...scene,world:{...world,random:null}});}
       }
     }
